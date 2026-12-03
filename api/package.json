@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc",
-    "start": "node dist/servidor.js",
+    "start": "node --env-file=.env dist/servidor.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

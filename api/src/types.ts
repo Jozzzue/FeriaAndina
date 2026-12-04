@@ -25,6 +25,14 @@ export interface Producto {
   creadoEn: string;
 }
 
+/** Producto visible en la respuesta de GET /productos. */
+export interface ProductoListadoDTO {
+  id: number;
+  nombre: string;
+  precio: number;
+  stock: number;
+}
+
 /** Representa la cabecera de un pedido. */
 export interface Pedido {
   id: number;

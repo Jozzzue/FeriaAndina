@@ -1,0 +1,39 @@
+.catalogo {
+  margin: 0 auto;
+  max-width: 72rem;
+  padding: 2rem 1rem;
+}
+
+.titulo {
+  color: #263d2b;
+  margin: 0 0 1.5rem;
+}
+
+.mensaje,
+.error {
+  border-radius: 0.5rem;
+  padding: 1rem;
+}
+
+.mensaje {
+  background: #f1f5ef;
+  color: #344b37;
+}
+
+.error {
+  background: #fff0ef;
+  color: #8b241c;
+}
+
+.grilla {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.elemento {
+  min-width: 0;
+}

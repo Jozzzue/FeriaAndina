@@ -760,6 +760,7 @@ describe('PATCH /pedidos/:id', () => {
   it('confirma un pedido pendiente con 200 OK, registra confirmadoEn y descuenta stock', async () => {
     const res = await request(app)
       .patch('/pedidos/10')
+      .set('x-cooperativa-id', '1')
       .send({ estado: 'confirmado' });
 
     expect(res.status).toBe(200);
@@ -795,6 +796,7 @@ describe('PATCH /pedidos/:id', () => {
   it('cancela un pedido pendiente con 200 OK sin descontar stock', async () => {
     const res = await request(app)
       .patch('/pedidos/10')
+      .set('x-cooperativa-id', '1')
       .send({ estado: 'cancelado' });
 
     expect(res.status).toBe(200);
@@ -830,6 +832,7 @@ describe('PATCH /pedidos/:id', () => {
   it('permite cancelar un pedido pendiente incluso si hay stock insuficiente o producto inactivo', async () => {
     const res = await request(app)
       .patch('/pedidos/15')
+      .set('x-cooperativa-id', '1')
       .send({ estado: 'cancelado' });
 
     expect(res.status).toBe(200);
@@ -852,6 +855,7 @@ describe('PATCH /pedidos/:id', () => {
   it('devuelve 400 Bad Request si el JSON está malformado', async () => {
     const res = await request(app)
       .patch('/pedidos/10')
+      .set('x-cooperativa-id', '1')
       .set('Content-Type', 'application/json')
       .send('{"estado":');
 
@@ -867,7 +871,10 @@ describe('PATCH /pedidos/:id', () => {
       { estado: 'pendiente' },
       { estado: 'enviado' },
     ]) {
-      const res = await request(app).patch('/pedidos/10').send(bodyInvalido);
+      const res = await request(app)
+        .patch('/pedidos/10')
+        .set('x-cooperativa-id', '1')
+        .send(bodyInvalido);
 
       expect(res.status).toBe(400);
       expect(res.body).toEqual({ error: 'Estado inválido' });
@@ -877,6 +884,7 @@ describe('PATCH /pedidos/:id', () => {
   it('devuelve 404 Not Found si el pedido no existe', async () => {
     const res = await request(app)
       .patch('/pedidos/999')
+      .set('x-cooperativa-id', '1')
       .send({ estado: 'confirmado' });
 
     expect(res.status).toBe(404);
@@ -887,6 +895,7 @@ describe('PATCH /pedidos/:id', () => {
     for (const pedidoId of [11, 12]) {
       const res = await request(app)
         .patch(`/pedidos/${pedidoId}`)
+        .set('x-cooperativa-id', '1')
         .send({ estado: 'cancelado' });
 
       expect(res.status).toBe(409);
@@ -899,6 +908,7 @@ describe('PATCH /pedidos/:id', () => {
   it('devuelve 409 Conflict al confirmar si la cooperativa está inactiva sin descontar stock', async () => {
     const res = await request(app)
       .patch('/pedidos/13')
+      .set('x-cooperativa-id', '2')
       .send({ estado: 'confirmado' });
 
     expect(res.status).toBe(409);
@@ -911,6 +921,7 @@ describe('PATCH /pedidos/:id', () => {
   it('devuelve 409 Conflict al confirmar si algún producto está inactivo sin descontar stock', async () => {
     const res = await request(app)
       .patch('/pedidos/14')
+      .set('x-cooperativa-id', '1')
       .send({ estado: 'confirmado' });
 
     expect(res.status).toBe(409);
@@ -923,6 +934,7 @@ describe('PATCH /pedidos/:id', () => {
   it('devuelve 409 Conflict al confirmar si hay stock insuficiente sin descontar stock de ningún ítem', async () => {
     const res = await request(app)
       .patch('/pedidos/15')
+      .set('x-cooperativa-id', '1')
       .send({ estado: 'confirmado' });
 
     expect(res.status).toBe(409);

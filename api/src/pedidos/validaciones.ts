@@ -21,6 +21,7 @@ export interface LocalsIdPedido {
 /** Propiedades almacenadas en res.locals tras validar PATCH /pedidos/:id. */
 export interface LocalsActualizarEstadoPedido extends LocalsIdPedido {
   estadoActualizar?: EstadoPedidoActualizable;
+  cooperativaSolicitanteId?: number;
 }
 
 /** Verifica si un valor es un objeto plano no nulo y distinto de un arreglo. */
@@ -148,5 +149,31 @@ export function validarActualizarEstadoPedido(
   next: NextFunction,
 ): void {
   res.locals.estadoActualizar = validarCuerpoActualizarEstadoPedido(req.body);
+  next();
+}
+
+/** Valida la cabecera x-cooperativa-id como entero positivo dentro del rango INTEGER de PostgreSQL. */
+export function validarCabeceraCooperativaSolicitante(valor: unknown): number {
+  if (typeof valor !== 'string' || !/^\d+$/.test(valor)) {
+    throw new ErrorValidacion('ID de cooperativa inválido');
+  }
+
+  const cooperativaId = Number(valor);
+  if (!esEnteroPositivoPg(cooperativaId)) {
+    throw new ErrorValidacion('ID de cooperativa inválido');
+  }
+
+  return cooperativaId;
+}
+
+/** Middleware de Express que valida la cabecera x-cooperativa-id en PATCH /pedidos/:id. */
+export function validarCooperativaSolicitante(
+  req: Request,
+  res: Response<unknown, LocalsActualizarEstadoPedido>,
+  next: NextFunction,
+): void {
+  res.locals.cooperativaSolicitanteId = validarCabeceraCooperativaSolicitante(
+    req.header('x-cooperativa-id'),
+  );
   next();
 }

@@ -6,6 +6,7 @@ import {
 } from './controlador.js';
 import {
   validarActualizarEstadoPedido,
+  validarCooperativaSolicitante,
   validarCrearPedido,
   validarIdPedido,
 } from './validaciones.js';
@@ -18,6 +19,7 @@ rutasPedidos.get('/:id', validarIdPedido, obtenerPedidoPorIdControlador);
 rutasPedidos.patch(
   '/:id',
   validarIdPedido,
+  validarCooperativaSolicitante,
   validarActualizarEstadoPedido,
   actualizarEstadoPedidoControlador,
 );

@@ -128,7 +128,10 @@ describe('POST /pedidos (base real)', () => {
 describe('PATCH /pedidos/:id (stock, base real)', () => {
   it('límite exacto: stock === cantidad confirma y deja el stock en 0', async () => {
     const id = await crearPedidoApi([{ productoId: 2, cantidad: 3 }]);
-    const res = await request(app).patch(`/pedidos/${id}`).send({ estado: 'confirmado' });
+    const res = await request(app)
+      .patch(`/pedidos/${id}`)
+      .set('x-cooperativa-id', '1')
+      .send({ estado: 'confirmado' });
 
     expect(res.status).toBe(200);
     expect(await stockDe(2)).toBe(0);
@@ -138,7 +141,10 @@ describe('PATCH /pedidos/:id (stock, base real)', () => {
     const id = await crearPedidoApi([{ productoId: 2, cantidad: 3 }]);
     await pool.query('UPDATE productos SET stock = 2 WHERE id = 2');
 
-    const res = await request(app).patch(`/pedidos/${id}`).send({ estado: 'confirmado' });
+    const res = await request(app)
+      .patch(`/pedidos/${id}`)
+      .set('x-cooperativa-id', '1')
+      .send({ estado: 'confirmado' });
 
     expect(res.status).toBe(409);
     expect(await stockDe(2)).toBe(2);
@@ -151,7 +157,10 @@ describe('PATCH /pedidos/:id (stock, base real)', () => {
     ]);
     await pool.query('UPDATE productos SET stock = 2 WHERE id = 2');
 
-    const res = await request(app).patch(`/pedidos/${id}`).send({ estado: 'confirmado' });
+    const res = await request(app)
+      .patch(`/pedidos/${id}`)
+      .set('x-cooperativa-id', '1')
+      .send({ estado: 'confirmado' });
 
     expect(res.status).toBe(409);
     expect(await stockDe(1)).toBe(5);
@@ -161,8 +170,8 @@ describe('PATCH /pedidos/:id (stock, base real)', () => {
     const id = await crearPedidoApi([{ productoId: 1, cantidad: 2 }]);
 
     const [a, b] = await Promise.all([
-      request(app).patch(`/pedidos/${id}`).send({ estado: 'confirmado' }),
-      request(app).patch(`/pedidos/${id}`).send({ estado: 'confirmado' }),
+      request(app).patch(`/pedidos/${id}`).set('x-cooperativa-id', '1').send({ estado: 'confirmado' }),
+      request(app).patch(`/pedidos/${id}`).set('x-cooperativa-id', '1').send({ estado: 'confirmado' }),
     ]);
 
     expect([a.status, b.status].sort()).toEqual([200, 409]);
@@ -174,8 +183,8 @@ describe('PATCH /pedidos/:id (stock, base real)', () => {
     const idB = await crearPedidoApi([{ productoId: 2, cantidad: 2 }]);
 
     const [a, b] = await Promise.all([
-      request(app).patch(`/pedidos/${idA}`).send({ estado: 'confirmado' }),
-      request(app).patch(`/pedidos/${idB}`).send({ estado: 'confirmado' }),
+      request(app).patch(`/pedidos/${idA}`).set('x-cooperativa-id', '1').send({ estado: 'confirmado' }),
+      request(app).patch(`/pedidos/${idB}`).set('x-cooperativa-id', '1').send({ estado: 'confirmado' }),
     ]);
 
     expect([a.status, b.status].sort()).toEqual([200, 409]);
@@ -187,6 +196,7 @@ describe('PATCH /pedidos/:id (stock, base real)', () => {
 
     const cancelacion = await request(app)
       .patch(`/pedidos/${id}`)
+      .set('x-cooperativa-id', '1')
       .send({ estado: 'cancelado' });
     expect(cancelacion.status).toBe(200);
     expect((cancelacion.body as PedidoRespuestaDTO).estado).toBe('cancelado');
@@ -194,6 +204,7 @@ describe('PATCH /pedidos/:id (stock, base real)', () => {
 
     const reintento = await request(app)
       .patch(`/pedidos/${id}`)
+      .set('x-cooperativa-id', '1')
       .send({ estado: 'confirmado' });
     expect(reintento.status).toBe(409);
     expect(await stockDe(1)).toBe(5);
@@ -203,8 +214,23 @@ describe('PATCH /pedidos/:id (stock, base real)', () => {
     const id = await crearPedidoApi([{ productoId: 1, cantidad: 1 }]);
     await pool.query('UPDATE productos SET activo = false WHERE id = 1');
 
-    const res = await request(app).patch(`/pedidos/${id}`).send({ estado: 'confirmado' });
+    const res = await request(app)
+      .patch(`/pedidos/${id}`)
+      .set('x-cooperativa-id', '1')
+      .send({ estado: 'confirmado' });
     expect(res.status).toBe(409);
     expect(await stockDe(1)).toBe(5);
+  });
+
+  it('devuelve 404 cuando una cooperativa intenta modificar un pedido de otra cooperativa', async () => {
+    const id = await crearPedidoApi([{ productoId: 1, cantidad: 1 }]);
+
+    const res = await request(app)
+      .patch(`/pedidos/${id}`)
+      .set('x-cooperativa-id', '2')
+      .send({ estado: 'cancelado' });
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: 'Pedido no encontrado' });
   });
 });

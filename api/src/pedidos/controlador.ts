@@ -62,12 +62,21 @@ export async function actualizarEstadoPedidoControlador(
       throw new ErrorValidacion('ID de pedido inválido');
     }
 
+    const cooperativaSolicitanteId = res.locals.cooperativaSolicitanteId;
+    if (cooperativaSolicitanteId === undefined) {
+      throw new ErrorValidacion('ID de cooperativa inválido');
+    }
+
     const estado = res.locals.estadoActualizar;
     if (!estado) {
       throw new ErrorValidacion('Estado inválido');
     }
 
-    const pedido = await actualizarEstadoPedido(pedidoId, estado);
+    const pedido = await actualizarEstadoPedido(
+      pedidoId,
+      estado,
+      cooperativaSolicitanteId,
+    );
     res.status(200).json(pedido);
   } catch (error) {
     next(error);

@@ -355,6 +355,7 @@ async function persistirCambioEstado(
 export async function actualizarEstadoPedido(
   pedidoId: number,
   nuevoEstado: EstadoPedidoActualizable,
+  cooperativaSolicitanteId: number,
 ): Promise<PedidoRespuestaDTO> {
   return ejecutarTransaccion(async (cliente) => {
     const resultadoPedido = await cliente.query<FilaPedido>(
@@ -367,6 +368,10 @@ export async function actualizarEstadoPedido(
 
     const pedido = resultadoPedido.rows[0];
     if (!pedido) {
+      throw new ErrorNoEncontrado('Pedido no encontrado');
+    }
+
+    if (pedido.cooperativa_id !== cooperativaSolicitanteId) {
       throw new ErrorNoEncontrado('Pedido no encontrado');
     }
 

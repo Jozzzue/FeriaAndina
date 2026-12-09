@@ -51,7 +51,7 @@ interface ItemCalculado {
 }
 
 /** Redondea montos monetarios a 2 decimales evitando imprecisiones binarias. */
-function redondearADosDecimales(monto: number): number {
+export function redondearADosDecimales(monto: number): number {
   return Math.round((monto + Number.EPSILON) * 100) / 100;
 }
 
@@ -124,7 +124,7 @@ async function obtenerProductosValidados(
 }
 
 /** Calcula el precio unitario vigente y el total del pedido a partir de los productos en BD. */
-function calcularItemsYTotal(
+export function calcularItemsYTotal(
   datos: CrearPedidoDTO,
   productosPorId: Map<number, FilaProducto>,
 ): { itemsCalculados: ItemCalculado[]; total: number } {
@@ -257,6 +257,36 @@ export async function obtenerPedidoPorId(
   return construirPedidoRespuesta(pedido, items);
 }
 
+/** Verifica que el pedido esté pendiente antes de admitir una transición de estado. */
+export function validarEstadoTransicionPedido(estadoActual: EstadoPedido): void {
+  if (estadoActual !== 'pendiente') {
+    throw new ErrorConflicto('El pedido no admite cambios de estado');
+  }
+}
+
+/** Valida disponibilidad de cooperativa/productos y stock suficiente para confirmar el pedido. */
+export function validarDisponibilidadYStockConfirmacion(
+  cooperativaActiva: boolean,
+  items: ItemPedidoRespuestaDTO[],
+  productosPorId: Map<number, FilaProducto>,
+): void {
+  const hayProductoNoDisponible = items.some((item) => {
+    const producto = productosPorId.get(item.productoId);
+    return !producto || !producto.activo;
+  });
+
+  if (!cooperativaActiva || hayProductoNoDisponible) {
+    throw new ErrorConflicto('La cooperativa o alguno de los productos no está disponible');
+  }
+
+  for (const item of items) {
+    const producto = productosPorId.get(item.productoId);
+    if (!producto || producto.stock < item.cantidad) {
+      throw new ErrorConflicto('Stock insuficiente para confirmar el pedido');
+    }
+  }
+}
+
 /** Valida disponibilidad y stock con bloqueo transaccional y descuenta unidades al confirmar. */
 async function confirmarPedidoTransaccional(
   cliente: PoolClient,
@@ -280,21 +310,7 @@ async function confirmarPedidoTransaccional(
     productosPorId.set(producto.id, producto);
   }
 
-  const hayProductoNoDisponible = idsProductos.some((productoId) => {
-    const producto = productosPorId.get(productoId);
-    return !producto || !producto.activo;
-  });
-
-  if (!cooperativa.activa || hayProductoNoDisponible) {
-    throw new ErrorConflicto('La cooperativa o alguno de los productos no está disponible');
-  }
-
-  for (const item of items) {
-    const producto = productosPorId.get(item.productoId);
-    if (!producto || producto.stock < item.cantidad) {
-      throw new ErrorConflicto('Stock insuficiente para confirmar el pedido');
-    }
-  }
+  validarDisponibilidadYStockConfirmacion(cooperativa.activa, items, productosPorId);
 
   await cliente.query(
     `UPDATE productos AS p
@@ -327,9 +343,7 @@ export async function actualizarEstadoPedido(
       throw new ErrorNoEncontrado('Pedido no encontrado');
     }
 
-    if (pedido.estado !== 'pendiente') {
-      throw new ErrorConflicto('El pedido no admite cambios de estado');
-    }
+    validarEstadoTransicionPedido(pedido.estado);
 
     const items = await obtenerDetallesPedido(cliente, pedidoId);
 

@@ -324,6 +324,33 @@ async function confirmarPedidoTransaccional(
   );
 }
 
+/** Persiste el cambio de estado de un pedido y registra confirmado_en cuando aplica. */
+async function persistirCambioEstado(
+  cliente: PoolClient,
+  pedidoId: number,
+  nuevoEstado: EstadoPedidoActualizable,
+): Promise<FilaPedido> {
+  const clausulaSet =
+    nuevoEstado === 'confirmado'
+      ? "estado = 'confirmado', confirmado_en = NOW()"
+      : "estado = 'cancelado'";
+
+  const resultado = await cliente.query<FilaPedido>(
+    `UPDATE pedidos
+     SET ${clausulaSet}
+     WHERE id = $1
+     RETURNING id, cooperativa_id, estado, total, creado_en, confirmado_en`,
+    [pedidoId],
+  );
+
+  const pedidoActualizado = resultado.rows[0];
+  if (!pedidoActualizado) {
+    throw new Error('No se pudo actualizar el estado del pedido');
+  }
+
+  return pedidoActualizado;
+}
+
 /** Actualiza un pedido pendiente a confirmado (descontando stock) o cancelado. */
 export async function actualizarEstadoPedido(
   pedidoId: number,
@@ -349,36 +376,9 @@ export async function actualizarEstadoPedido(
 
     if (nuevoEstado === 'confirmado') {
       await confirmarPedidoTransaccional(cliente, pedido.cooperativa_id, items);
-
-      const resultadoActualizado = await cliente.query<FilaPedido>(
-        `UPDATE pedidos
-         SET estado = 'confirmado', confirmado_en = NOW()
-         WHERE id = $1
-         RETURNING id, cooperativa_id, estado, total, creado_en, confirmado_en`,
-        [pedidoId],
-      );
-
-      const pedidoActualizado = resultadoActualizado.rows[0];
-      if (!pedidoActualizado) {
-        throw new Error('No se pudo actualizar el estado del pedido');
-      }
-
-      return construirPedidoRespuesta(pedidoActualizado, items);
     }
 
-    const resultadoCancelado = await cliente.query<FilaPedido>(
-      `UPDATE pedidos
-       SET estado = 'cancelado'
-       WHERE id = $1
-       RETURNING id, cooperativa_id, estado, total, creado_en, confirmado_en`,
-      [pedidoId],
-    );
-
-    const pedidoCancelado = resultadoCancelado.rows[0];
-    if (!pedidoCancelado) {
-      throw new Error('No se pudo actualizar el estado del pedido');
-    }
-
-    return construirPedidoRespuesta(pedidoCancelado, items);
+    const pedidoActualizado = await persistirCambioEstado(cliente, pedidoId, nuevoEstado);
+    return construirPedidoRespuesta(pedidoActualizado, items);
   });
 }

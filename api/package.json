@@ -8,7 +8,11 @@
     "start": "node --env-file=.env dist/servidor.js",
     "test": "vitest run",
     "test:cov": "vitest run --coverage",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit",
+    "test:unit": "vitest run --exclude src/pedidos/pedidos.integracion.test.ts",
+    "check": "npm run typecheck && npm run lint && npm run test:unit",
+    "db:reset": "psql \"$DATABASE_URL\" -f test/esquema.sql"
   },
   "dependencies": {
     "express": "^5.1.0",

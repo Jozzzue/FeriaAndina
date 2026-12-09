@@ -1,0 +1,429 @@
+openapi: 3.0.3
+info:
+  title: Feria Andina API
+  version: 0.1.0
+  description: |
+    API REST de Feria Andina para gestión de catálogo de productos y pedidos.
+    Contrato alineado con la implementación actual en `api/src/productos` y `api/src/pedidos`.
+
+    Convenciones:
+    - JSON en camelCase.
+    - Errores con formato `{ "error": "mensaje" }`.
+    - El servidor calcula `precioUnitario` y `total` en pedidos.
+servers:
+  - url: http://localhost:3000
+    description: Desarrollo local
+tags:
+  - name: Productos
+    description: Consulta de catálogo
+  - name: Pedidos
+    description: Creación y gestión de pedidos
+paths:
+  /productos:
+    get:
+      tags: [Productos]
+      summary: Listar productos activos de una cooperativa
+      description: |
+        Devuelve productos activos (`activo = true`) de la cooperativa indicada,
+        ordenados por nombre y paginados de 20 en 20.
+      operationId: listarProductos
+      parameters:
+        - name: cooperativaId
+          in: query
+          required: true
+          description: ID de la cooperativa. Entero positivo en rango INTEGER PostgreSQL (1..2147483647).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2147483647
+          example: 1
+        - name: pagina
+          in: query
+          required: false
+          description: |
+            Página a consultar (1-based). Por defecto 1.
+            Máximo 450359962737050 para mantener el OFFSET dentro de enteros seguros.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 450359962737050
+            default: 1
+          example: 1
+      responses:
+        '200':
+          description: Lista de productos activos de la cooperativa.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProductoListado'
+              examples:
+                ok:
+                  value:
+                    - id: 3
+                      nombre: Chalina tejida a telar
+                      precio: 2500
+                      stock: 5
+        '400':
+          description: Parámetros de consulta inválidos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+              examples:
+                cooperativaInvalida:
+                  value:
+                    error: cooperativaId inválido
+                paginaInvalida:
+                  value:
+                    error: Página inválida
+        '500':
+          description: Error inesperado al consultar productos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+              examples:
+                interno:
+                  value:
+                    error: Error interno del servidor
+
+  /pedidos:
+    post:
+      tags: [Pedidos]
+      summary: Crear un pedido
+      description: |
+        Crea un pedido en estado `pendiente` para una cooperativa.
+        Valida formato, existencia/pertenencia de productos y disponibilidad (cooperativa/productos activos).
+        El servidor calcula `precioUnitario` y `total`.
+      operationId: crearPedido
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrearPedidoRequest'
+            examples:
+              crear:
+                value:
+                  cooperativaId: 1
+                  items:
+                    - productoId: 1
+                      cantidad: 2
+                    - productoId: 4
+                      cantidad: 1
+      responses:
+        '201':
+          description: Pedido creado en estado pendiente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PedidoRespuesta'
+        '400':
+          description: Datos de entrada inválidos o JSON malformado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+              examples:
+                jsonInvalido:
+                  value:
+                    error: JSON inválido
+                datosInvalidos:
+                  value:
+                    error: Datos de pedido inválidos
+                sinProductos:
+                  value:
+                    error: El pedido no tiene productos
+                cantidadInvalida:
+                  value:
+                    error: Cantidad inválida
+                duplicados:
+                  value:
+                    error: El pedido contiene productos duplicados
+                productoOtraCooperativa:
+                  value:
+                    error: El producto no pertenece a la cooperativa indicada
+        '404':
+          description: Cooperativa o producto inexistente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+              examples:
+                cooperativaNoEncontrada:
+                  value:
+                    error: Cooperativa no encontrada
+                productoNoEncontrado:
+                  value:
+                    error: Producto no encontrado
+        '409':
+          description: Cooperativa o productos no disponibles.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+              examples:
+                noDisponible:
+                  value:
+                    error: La cooperativa o alguno de los productos no está disponible
+
+  /pedidos/{id}:
+    get:
+      tags: [Pedidos]
+      summary: Consultar pedido por ID
+      operationId: obtenerPedidoPorId
+      parameters:
+        - $ref: '#/components/parameters/PedidoId'
+      responses:
+        '200':
+          description: Pedido encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PedidoRespuesta'
+        '400':
+          description: ID de pedido inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+              examples:
+                idInvalido:
+                  value:
+                    error: ID de pedido inválido
+        '404':
+          description: Pedido no encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+              examples:
+                noEncontrado:
+                  value:
+                    error: Pedido no encontrado
+    patch:
+      tags: [Pedidos]
+      summary: Cambiar estado de un pedido
+      description: |
+        Actualiza un pedido pendiente a `confirmado` o `cancelado`.
+        Requiere el header `x-cooperativa-id` de la cooperativa solicitante.
+        Solo se permite operar sobre pedidos de la misma cooperativa; si no coincide, responde 404.
+        Al confirmar, valida disponibilidad y descuenta stock en una transacción.
+      operationId: actualizarEstadoPedido
+      parameters:
+        - $ref: '#/components/parameters/PedidoId'
+        - $ref: '#/components/parameters/XCooperativaId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActualizarEstadoPedidoRequest'
+            examples:
+              confirmar:
+                value:
+                  estado: confirmado
+              cancelar:
+                value:
+                  estado: cancelado
+      responses:
+        '200':
+          description: Pedido actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PedidoRespuesta'
+        '400':
+          description: ID inválido, header inválido, estado inválido o JSON malformado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+              examples:
+                idPedidoInvalido:
+                  value:
+                    error: ID de pedido inválido
+                cooperativaHeaderInvalido:
+                  value:
+                    error: ID de cooperativa inválido
+                estadoInvalido:
+                  value:
+                    error: Estado inválido
+                jsonInvalido:
+                  value:
+                    error: JSON inválido
+        '404':
+          description: Pedido no encontrado (o no pertenece a la cooperativa solicitante).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+              examples:
+                noEncontrado:
+                  value:
+                    error: Pedido no encontrado
+        '409':
+          description: Conflicto de negocio (transición inválida, no disponible o stock insuficiente).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+              examples:
+                transicionInvalida:
+                  value:
+                    error: El pedido no admite cambios de estado
+                noDisponible:
+                  value:
+                    error: La cooperativa o alguno de los productos no está disponible
+                stockInsuficiente:
+                  value:
+                    error: Stock insuficiente para confirmar el pedido
+
+components:
+  parameters:
+    PedidoId:
+      name: id
+      in: path
+      required: true
+      description: ID del pedido. Entero positivo en rango INTEGER PostgreSQL (1..2147483647).
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 2147483647
+      example: 10
+    XCooperativaId:
+      name: x-cooperativa-id
+      in: header
+      required: true
+      description: |
+        ID de la cooperativa solicitante. Debe coincidir con la cooperativa dueña del pedido.
+        Si no coincide, la API responde 404 para no revelar existencia del recurso.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 2147483647
+      example: 1
+
+  schemas:
+    ErrorRespuesta:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: Mensaje de error legible.
+
+    ProductoListado:
+      type: object
+      additionalProperties: false
+      required: [id, nombre, precio, stock]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        nombre:
+          type: string
+        precio:
+          type: number
+          description: Precio numérico del producto.
+        stock:
+          type: integer
+          minimum: 0
+
+    CrearPedidoRequest:
+      type: object
+      additionalProperties: false
+      required: [cooperativaId, items]
+      properties:
+        cooperativaId:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ItemCrearPedido'
+      description: |
+        Reglas de validación (API):
+        - `cooperativaId` entero positivo (rango INTEGER).
+        - `items` arreglo no vacío.
+        - Cada item: `productoId` y `cantidad` enteros positivos (rango INTEGER).
+        - No se permiten `productoId` duplicados en `items`.
+
+    ItemCrearPedido:
+      type: object
+      additionalProperties: false
+      required: [productoId, cantidad]
+      properties:
+        productoId:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        cantidad:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+
+    ActualizarEstadoPedidoRequest:
+      type: object
+      additionalProperties: false
+      required: [estado]
+      properties:
+        estado:
+          type: string
+          enum: [confirmado, cancelado]
+          description: Estado destino. `pendiente` no es válido en PATCH.
+
+    ItemPedidoRespuesta:
+      type: object
+      additionalProperties: false
+      required: [id, productoId, nombre, cantidad, precioUnitario]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+          description: ID del renglón de detalle.
+        productoId:
+          type: integer
+          minimum: 1
+        nombre:
+          type: string
+        cantidad:
+          type: integer
+          minimum: 1
+        precioUnitario:
+          type: number
+          minimum: 0
+
+    PedidoRespuesta:
+      type: object
+      additionalProperties: false
+      required: [id, cooperativaId, estado, total, creadoEn, confirmadoEn, items]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        cooperativaId:
+          type: integer
+          minimum: 1
+        estado:
+          type: string
+          enum: [pendiente, confirmado, cancelado]
+        total:
+          type: number
+          minimum: 0
+        creadoEn:
+          type: string
+          format: date-time
+        confirmadoEn:
+          type: string
+          format: date-time
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemPedidoRespuesta'

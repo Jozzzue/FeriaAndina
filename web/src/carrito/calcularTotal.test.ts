@@ -9,7 +9,7 @@ describe("calcularTotal", () => {
   it("calcula el total de un producto con descuento y redondea a 2 decimales", () => {
     expect(
       calcularTotal([{ precio: 100, cantidad: 2, descuento: 0.15 }]),
-    ).toBe(999);
+    ).toBe(170);
 
     expect(
       calcularTotal([{ precio: 19.99, cantidad: 3, descuento: 0.1 }]),

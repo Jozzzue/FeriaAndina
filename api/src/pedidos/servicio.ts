@@ -104,7 +104,7 @@ async function obtenerProductosValidados(
   idsProductos: number[],
 ): Promise<Map<number, FilaProducto>> {
   const resultado = await cliente.query<FilaProducto>(
-    'SELECT id, cooperativa_id, nombre, precio, activo FROM productos WHERE id = ANY($1::int[])',
+    'SELECT id, cooperativa_id, nombre, precio, stock, activo FROM productos WHERE id = ANY($1::int[])',
     [idsProductos],
   );
 
